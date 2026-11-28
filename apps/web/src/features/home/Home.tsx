@@ -3,7 +3,7 @@ import type { Nav } from '../../app/App.tsx';
 import { useStore } from '../../lib/store.ts';
 import { CardBack, CardFace } from '../../design/PlayingCard.tsx';
 import { makeCard } from '../../../../../packages/engine/src/core/cards.ts';
-import { Button, CoinIcon, Tag } from '../../design/ui.tsx';
+import { Button, ChipIcon, CoinIcon, Tag } from '../../design/ui.tsx';
 import { Avatar as Av } from '../../design/Avatar.tsx';
 import { Emblem } from '../club/bits.tsx';
 import { Character } from '../../design/Character.tsx';
@@ -15,10 +15,10 @@ import { store } from '../../lib/store.ts';
 import { pickOpponents } from '../../lib/club.ts';
 import type { GameId } from '../../lib/roster.ts';
 import { cryptoRng } from '../../../../../packages/engine/src/core/rng.ts';
-import { POKER_PRESETS } from '../poker/Setup.tsx';
 import { BoostRings, DailyCut } from '../shop/extras.tsx';
 import { openShopAt } from '../shop/Shop.tsx';
 import { useSession } from '../../lib/online/useOnline.ts';
+import { blackjackConfigFor, chipsOf, pokerConfigFor } from '../../lib/bank.ts';
 import { InstallHint } from '../settings/Install.tsx';
 import { SeasonBanner } from '../seasons/Season.tsx';
 
@@ -36,11 +36,21 @@ export function quickPlay(nav: Nav, shows: (g: GameId) => boolean): boolean {
   const kind = 'casual' as const;
   switch (g) {
     case 'take2': nav.startTake2({ config: s.take2Rules ?? {}, opponents, kind }); break;
-    case 'poker': nav.startPoker({ config: { ...POKER_PRESETS.tournament.config, variant: 'holdem' }, opponents, kind }); break;
-    case 'draw': nav.startPoker({ config: { ...POKER_PRESETS.tournament.config, variant: 'draw' }, opponents, kind }); break;
+    case 'poker': case 'draw': {
+      // Quick Play buys in for 1,000 (or the most your bank can cover); short of chips, go to the table setup.
+      const stake = chipsOf(s.wallet) >= 1000 ? 1000 : chipsOf(s.wallet) >= 500 ? 500 : 0;
+      if (!stake) { nav.go(g); break; }
+      nav.startPoker({ config: { ...pokerConfigFor(stake, 8), variant: g === 'draw' ? 'draw' : 'holdem' }, opponents, kind, stake: { amount: stake, cash: false } });
+      break;
+    }
     case 'hearts': nav.startHearts({ config: s.heartsRules ?? {}, opponents, kind }); break;
     case 'gin': nav.startGin({ config: s.ginRules ?? {}, opponents, kind }); break;
-    case 'blackjack': nav.startBlackjack({ config: s.bjRules ?? {}, opponents, kind }); break;
+    case 'blackjack': {
+      const stake = chipsOf(s.wallet) >= 1000 ? 1000 : chipsOf(s.wallet) >= 500 ? 500 : 0;
+      if (!stake) { nav.go('blackjack'); break; }
+      nav.startBlackjack({ config: { ...(s.bjRules ?? {}), ...blackjackConfigFor(stake) }, opponents, kind, stake: { amount: stake, cash: false } });
+      break;
+    }
   }
   return true;
 }
@@ -176,6 +186,7 @@ export function Home({ nav }: { nav: Nav }) {
           <LevelBar />
           <div className="balances" aria-label="Balances">
             <button className="balance" onClick={() => nav.go('shop')}><CoinIcon /> <b>{wallet.coins.toLocaleString('en-GB')}</b> <em>club coins</em></button>
+            <button className="balance" onClick={() => nav.go('poker')} title="Your chip bank for poker and blackjack"><ChipIcon /> <b>{chipsOf(wallet).toLocaleString('en-GB')}</b> <em>chips</em></button>
           </div>
           <BoostRings onClick={() => openShopAt(nav, 'boosts')} />
           <div className="btn-row hero-ctas">

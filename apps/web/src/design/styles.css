@@ -1652,3 +1652,14 @@ body:has(.table-screen) .season-deco { display: none; }
 .install-hint img { border-radius: 10px; flex: none; }
 .install-hint span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .install-hint small { color: var(--ink-3); }
+
+/* Chip bank */
+.bank-line { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 10px 0 2px; }
+.bank-bal { display: inline-flex; align-items: center; gap: 6px; }
+.bank-bal em { color: var(--ink-3); font-style: normal; font-size: 13px; }
+.chip-log { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; display: grid; gap: 4px; font-size: 14px; }
+.chip-log li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.chip-log .is-up { color: var(--ok, #6fbf73); }
+.chip-log .is-down { color: #d98a6a; }
+.stake-picker .seg-btn:disabled { opacity: .35; cursor: not-allowed; }
+.buyin-note { font-size: 14px; color: var(--ink-2); margin: 12px 0 0; }

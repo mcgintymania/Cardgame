@@ -79,6 +79,12 @@ function mergeWallet(b: Wallet, l: Wallet, s: Wallet): Wallet {
     boosts,
     solo: mergeValue('solo', b.solo ?? {}, l.solo ?? {}, s.solo ?? {}) as Wallet['solo'],
     streak: changed(b.streak, l.streak, s.streak),
+    chips: Math.max(0, (s.chips ?? 10000) + ((l.chips ?? 10000) - (b.chips ?? 10000))),
+    chipLog: [...new Map([...(s.chipLog ?? []), ...(l.chipLog ?? [])].map((e) => [ledgerKey(e), e])).values()]
+      .sort((x, y) => (x.date < y.date ? 1 : -1)).slice(0, 60),
+    chipTopUp: later(l.chipTopUp ?? null, s.chipTopUp ?? null),
+    // Online tables: one paid out on either device stays paid out.
+    stakes: mergeValue('stakes', b.stakes ?? {}, l.stakes ?? {}, s.stakes ?? {}) as Wallet['stakes'],
   };
 }
 

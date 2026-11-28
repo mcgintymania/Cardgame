@@ -117,10 +117,13 @@ export function TableBar({ title, sub, onLeave, onScores, onRules, players, onEm
   );
 }
 
-export function LeaveSheet({ open, onClose, isEvent, finished, onLeave }: { open: boolean; onClose: () => void; isEvent: boolean; finished: boolean; onLeave: (forfeit: boolean) => void }) {
+export function LeaveSheet({ open, onClose, isEvent, finished, onLeave, buyIn }: { open: boolean; onClose: () => void; isEvent: boolean; finished: boolean; onLeave: (forfeit: boolean) => void; buyIn?: number }) {
   return (
     <Sheet open={open} onClose={onClose} title="Leave the table?">
-      <p className="muted">{isEvent && !finished ? 'This is a club event: leaving now counts as finishing last.' : "If you leave now this game won't count: no coins, XP or ranking."}</p>
+      <p className="muted">{isEvent && !finished ? 'This is a club event: leaving now counts as finishing last.'
+        : finished ? 'Head back to the club.'
+        : buyIn ? `Leave now and you lose your ${buyIn.toLocaleString('en-GB')}-chip buy-in, and the game won't count for coins, XP or ranking.`
+        : "If you leave now this game won't count: no coins, XP or ranking."}</p>
       <div className="btn-row">
         <Button variant="danger" onClick={() => onLeave(isEvent && !finished)}>Leave table</Button>
         <Button variant="ghost" onClick={onClose}>Keep playing</Button>

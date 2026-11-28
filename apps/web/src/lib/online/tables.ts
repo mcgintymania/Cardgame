@@ -20,14 +20,19 @@ export interface RoomInfo { id: string; code: string; game: OnlineGame; status: 
 /** Call the "game" function as the signed-in player. */
 export async function gameFn<T = Record<string, unknown>>(op: string, body: Record<string, unknown> = {}): Promise<T> {
   let res: Response;
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 20000) : null; // never wait forever on a bad connection
   try {
     res = await fetch(`${SUPABASE_URL}/functions/v1/game`, {
+      signal: ctl?.signal,
       method: 'POST',
       headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ op, ...body }),
     });
   } catch {
     throw new OnlineError("Can't reach the club server. Check your connection.");
+  } finally {
+    if (timer) clearTimeout(timer);
   }
   let data: { ok?: boolean; error?: string } & Record<string, unknown> = {};
   try { data = await res.json(); } catch { /* not JSON */ }

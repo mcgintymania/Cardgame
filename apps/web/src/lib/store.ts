@@ -199,7 +199,7 @@ function loadAll() {
   stats: read<PracticeStats>(KEYS.stats, EMPTY_STATS),
   take2Rules: migrateTake2Rules(read<Partial<Take2Config> | null>(KEYS.take2Rules, null)),
   take2Table: read<{ opponents: string[]; count?: number } | null>(KEYS.take2Table, null),
-  pokerTable: read<{ opponents: string[]; preset: string; count?: number } | null>(KEYS.pokerTable, null),
+  pokerTable: read<{ opponents: string[]; preset: string; count?: number; stake?: number } | null>(KEYS.pokerTable, null),
   club: loadClub(),
   heartsRules: read<Partial<HeartsConfig> | null>(KEYS.heartsRules, null),
   ginRules: read<Partial<GinConfig> | null>(KEYS.ginRules, null),
@@ -223,7 +223,7 @@ export const store = {
   setWallet(w: Wallet) { mem.wallet = w; write(KEYS.wallet, w); emit(); },
   setClub(c: ClubState) { mem.club = c; write(KEYS.club, c); emit(); },
   setTake2Table(t: { opponents: string[]; count?: number }) { mem.take2Table = t; write(KEYS.take2Table, t); emit(); },
-  setPokerTable(t: { opponents: string[]; preset: string; count?: number }) { mem.pokerTable = t; write(KEYS.pokerTable, t); emit(); },
+  setPokerTable(t: { opponents: string[]; preset: string; count?: number; stake?: number }) { mem.pokerTable = t; write(KEYS.pokerTable, t); emit(); },
   setHeartsRules(r: Partial<HeartsConfig> | null) { mem.heartsRules = r; write(KEYS.heartsRules, r); emit(); },
   setGinRules(r: Partial<GinConfig> | null) { mem.ginRules = r; write(KEYS.ginRules, r); emit(); },
   recordHearts(result: { won: boolean; place: number; moons: number }) {

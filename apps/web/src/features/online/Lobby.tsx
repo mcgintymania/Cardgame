@@ -3,30 +3,33 @@
 
 import React, { useEffect, useState } from 'react';
 import type { Nav } from '../../app/App.tsx';
-import { store } from '../../lib/store.ts';
+import { store, useStore } from '../../lib/store.ts';
 import { Button, Tag } from '../../design/ui.tsx';
 import { useShown } from '../../lib/games.ts';
 import { OnlineError, online } from '../../lib/online/client.ts';
 import { createTable, joinTable, leaveTable, myTables, roomInfo, startTable, tableSettings, type RoomInfo } from '../../lib/online/tables.ts';
 import { ONLINE, ONLINE_GAMES, type OnlineGame } from '../../../../../packages/engine/src/online/registry.ts';
-import { POKER_PRESETS } from '../poker/Setup.tsx';
+import { CHIP_GAMES, blackjackConfigFor, chipsOf, fmtChips, pokerConfigFor, stakeOfRules } from '../../lib/bank.ts';
+import { BankLine, StakePicker } from '../tables/Bank.tsx';
+import { settlePendingOnline } from './launch.ts';
 
 const NAMES: Record<OnlineGame, string> = { take2: 'Take 2', poker: "Hold'em", draw: 'Five-Card Draw', hearts: 'Hearts', gin: 'Gin Rummy', blackjack: 'Blackjack' };
 const DEFAULT_SEATS: Record<OnlineGame, number> = { take2: 4, poker: 6, draw: 4, hearts: 4, gin: 2, blackjack: 4 };
 const msg = (e: unknown) => (e instanceof OnlineError ? e.message : 'Something went wrong. Please try again.');
 
-/** Your house rules for the game, as set up on this device. */
-function rulesFor(game: OnlineGame): Record<string, unknown> {
+/** Your house rules for the game, as set up on this device, with the buy-in for chip games. */
+function rulesFor(game: OnlineGame, stake: number): Record<string, unknown> {
   const s = store.get();
   switch (game) {
     case 'take2': return (s.take2Rules ?? {}) as Record<string, unknown>;
     case 'hearts': return (s.heartsRules ?? {}) as Record<string, unknown>;
     case 'gin': return (s.ginRules ?? {}) as Record<string, unknown>;
-    case 'blackjack': return (s.bjRules ?? {}) as Record<string, unknown>;
-    case 'poker': return { ...POKER_PRESETS.tournament.config, variant: 'holdem' };
-    case 'draw': return { ...POKER_PRESETS.tournament.config, variant: 'draw' };
+    case 'blackjack': return { ...(s.bjRules ?? {}), ...blackjackConfigFor(stake) };
+    case 'poker': return { ...pokerConfigFor(stake, 8), variant: 'holdem' };
+    case 'draw': return { ...pokerConfigFor(stake, 8), variant: 'draw' };
   }
 }
+const isChipGame = (g: OnlineGame) => (CHIP_GAMES as readonly string[]).includes(g);
 
 function WaitingRoom({ roomId, nav, onLeft }: { roomId: string; nav: Nav; onLeft: () => void }) {
   const [info, setInfo] = useState<Awaited<ReturnType<typeof roomInfo>>>(null);
@@ -68,6 +71,7 @@ function WaitingRoom({ roomId, nav, onLeft }: { roomId: string; nav: Nav; onLeft
         <span><small>Table code</small><b>{room.code}</b></span>
         <Button variant="ghost" size="sm" onClick={copy}>{copied ? 'Copied' : 'Copy code'}</Button>
       </div>
+      {isChipGame(room.game) && <p className="buyin-note"><Tag>Buy-in {fmtChips(stakeOfRules(room.game, room.config.rules))} chips</Tag> Paid from each player's bank when the game starts. Prizes go to the top finishers.{chipsOf(store.get().wallet) < stakeOfRules(room.game, room.config.rules) ? ` You have ${fmtChips(chipsOf(store.get().wallet))}, so you'd play for a smaller share.` : ''}</p>}
       <p className="muted small">Send this code to your friends and family. They open Online, choose <b>Join a table</b> and type it in.</p>
       <ol className="room-seats">
         {Array.from({ length: total }, (_, i) => {
@@ -112,6 +116,12 @@ export function Lobby({ nav }: { nav: Nav }) {
   const [code, setCode] = useState('');
   const [room, setRoom] = useState<string | null>(() => { const r = nextRoom; nextRoom = null; return r; });
   const [mine, setMine] = useState<RoomInfo[]>([]);
+  const { wallet } = useStore();
+  const [stake, setStake] = useState<number>(1000);
+  const chipGame = isChipGame(game);
+  const afford = !chipGame || chipsOf(wallet) >= stake;
+  // Prizes from online tables you left before the end.
+  useEffect(() => { void settlePendingOnline(); }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -153,7 +163,8 @@ export function Lobby({ nav }: { nav: Nav }) {
           </div>
         )}
         <p className="muted small">You get a code to send to your friends and family. Any seats still empty when you start are filled by club members. Your house rules from this device are used.</p>
-        <div className="btn-row"><Button size="lg" disabled={busy} onClick={() => run(async () => { const r = await createTable(game, seats, rulesFor(game)); setRoom(r.roomId); })}>Make a {NAMES[game]} table</Button></div>
+        {chipGame && <div className="panel"><StakePicker value={stake} onChange={setStake} players={seats} cash={false} /><BankLine /></div>}
+        <div className="btn-row"><Button size="lg" disabled={busy || !afford} onClick={() => run(async () => { const r = await createTable(game, seats, rulesFor(game, stake)); setRoom(r.roomId); })}>Make a {NAMES[game]} table</Button></div>
       </section>
 
       <section className="panel">

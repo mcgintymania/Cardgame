@@ -53,3 +53,14 @@ describe('one account, one wallet: merging two devices', () => {
     expect(mergeSave({ club: club(5) }, { club: club(6) }, { club: club(8) }).club).toEqual(club(8));
   });
 });
+
+describe('the chip bank across two devices', () => {
+  test('chips won and lost on both devices all count, and an online table is only paid once', () => {
+    const base = { wallet: w({ chips: 10000, stakes: { r1: { stake: 1000, players: 4, game: 'poker' } } }) };
+    const phone = { wallet: w({ chips: 12000, stakes: {} }) };            // won 2,000 and the r1 prize was paid here
+    const laptop = { wallet: w({ chips: 9000, stakes: { r1: { stake: 1000, players: 4, game: 'poker' } } }) }; // lost a 1,000 buy-in
+    const m = mergeSave(base, phone, laptop).wallet as Wallet;
+    expect(m.chips).toBe(11000);
+    expect(m.stakes).toEqual({});
+  });
+});

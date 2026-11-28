@@ -95,7 +95,8 @@ export function playAction(game: OnlineGame, state: unknown, meta0: MatchMeta, s
   if (module.isFinished(state)) throw new IllegalActionError('This game is over.');
   const res = module.apply(state, seat, action, rng);
   meta.step++;
-  meta.turnSince = Date.now();
+  // Showing your cards between hands doesn't restart the clock for dealing the next one.
+  if ((action as { type?: string })?.type !== 'show') meta.turnSince = Date.now();
   const steps: Played['steps'] = [{ ...record(meta, seat, res.events as any[]), state: res.state }];
   const after = runAI(game, res.state, meta, rng, steps);
   return { state: after, meta, steps };

@@ -199,4 +199,24 @@ describe('online tables (game function)', () => {
     expect(db.rooms.get(a.roomId)!.status).toBe('waiting');
     expect((await call(db.store, 'cousin', { op: 'rematch', roomId })).status).toBe(403);
   }, 60000);
+  test('poker: after a hand, a player can show their cards and the other players see them', async () => {
+    const db = memoryStore();
+    const { roomId, code } = await call(db.store, 'sean', { op: 'create', game: 'poker', seats: 2, rules: FAST.poker });
+    await call(db.store, 'bro', { op: 'join', code });
+    await call(db.store, 'sean', { op: 'start', roomId });
+    // Whoever's turn it is folds, ending the hand.
+    const v0 = db.views.get(`${roomId}/sean`)!.view;
+    const folder = v0.acting.includes(v0.seat) ? 'sean' : 'bro';
+    const other = folder === 'sean' ? 'bro' : 'sean';
+    expect((await call(db.store, folder, { op: 'act', roomId, action: { type: 'fold' } })).ok).toBe(true);
+    const fv = db.views.get(`${roomId}/${folder}`)!.view;
+    const hole = (fv.view as { hole: Array<{ id: string }> }).hole.map((c) => c.id);
+    expect((await call(db.store, folder, { op: 'act', roomId, action: { type: 'show' } })).ok).toBe(true);
+    const ov = db.views.get(`${roomId}/${other}`)!.view;
+    const seen = (ov.view as { players: Array<{ shown: Array<{ id: string }> | null }> }).players[fv.seat].shown;
+    expect(seen?.map((c) => c.id)).toEqual(hole);
+    // Still between hands (showing didn't deal), and showing twice is refused.
+    expect((ov.view as { street: string }).street).toBe('handOver');
+    expect((await call(db.store, folder, { op: 'act', roomId, action: { type: 'show' } })).status).toBe(409);
+  });
 });

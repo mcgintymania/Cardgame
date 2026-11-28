@@ -39,5 +39,27 @@ blind order, minimum raises, short all-ins, uncalled bets, run-outs, privacy) an
 
 ## Not built yet
 
-Online tables, real chip balances, tournaments with multiple tables, time banks, showing or
-mucking choices at showdown, straddles and antes.
+Tournaments across several tables, time banks, mucking a losing hand at showdown (every hand
+still in at a showdown is turned over), straddles and antes.
+
+## Showing your cards
+After a hand ends without a showdown (everyone else folded), or after you fold, you may turn
+your cards over for the table: the **Show my cards** / **Show what I folded** button appears
+between hands. The engine action is `{ type: 'show' }`. It's legal only between hands (or once
+the match is over), only for a player dealt into that hand, and only once. The cards join
+`lastHand.revealed` with `chose: true`, so every player's view shows them, as they would at a
+showdown, until the next hand is dealt. Online, showing doesn't restart the between-hands clock.
+
+## The chip bank
+Poker and blackjack chips come from a lasting **chip bank** (`apps/web/src/lib/bank.ts`), kept apart from
+shop coins and saved with the rest of your progress (and your account when signed in).
+- Everyone starts with 10,000 chips. Stakes: 500, 1,000, 2,500, 5,000 or 10,000. Blinds are 1%/2% of
+  the buy-in; blackjack bets run from 1% to 50% of it.
+- **Tournament / Turbo / Blackjack:** everyone pays the buy-in. The pool (buy-in × players) pays
+  the winner alone at 2–3 players, 65/35 at 4–5, and 50/30/20 at 6 or more. Leaving early loses the buy-in.
+- **Cash table** (poker): stand up whenever you like and your stack goes back to the bank (chips
+  already in the current pot stay there). The last player at the table takes every chip.
+- **Title matches and Club Cups** are free: no chips at stake.
+- **Short of chips:** below the smallest stake, a free 2,000-chip top-up once a day.
+- **Online:** the host picks the buy-in. Each player pays it when the game starts and gets their prize
+  when the result arrives, even if they left and a club member finished for them.

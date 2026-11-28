@@ -9,6 +9,8 @@ import { OnlineError } from '../../lib/online/client.ts';
 import type { Outcome } from '../../lib/club.ts';
 import { ordinal } from '../../lib/club.ts';
 import { POKER_PRESETS } from '../poker/Setup.tsx';
+import { fmtChips, onlineBuyIn, settleOnline, stakeOfRules } from '../../lib/bank.ts';
+import { store } from '../../lib/store.ts';
 
 export interface OnlineTable {
   game: PlayerViewData['game'];
@@ -39,8 +41,26 @@ export async function openOnlineTable(roomId: string): Promise<OnlineTable> {
   }
   const rules = (info?.room.config.rules ?? {}) as Record<string, unknown>;
   const config = d.game === 'draw' ? { ...POKER_PRESETS.tournament.config, ...rules, variant: 'draw' } : d.game === 'poker' ? { ...POKER_PRESETS.tournament.config, ...rules, variant: 'holdem' } : rules;
+  // Chip games: pay this table's buy-in from your bank (once per table).
+  const stake = stakeOfRules(d.game, rules);
+  if (stake) onlineBuyIn(roomId, stake, d.n, NAMES[d.game]);
   const session = new RemoteSession(roomId, row.version, d);
   return { game: d.game, roomId, session, setup: { config, opponents, kind: 'casual', remote: session, roomId } };
+}
+
+const NAMES: Record<string, string> = { take2: 'Take 2', poker: "Hold'em", draw: 'Five-Card Draw', hearts: 'Hearts', gin: 'Gin Rummy', blackjack: 'Blackjack' };
+const settledHere = new Map<string, number>();
+
+/** Prizes for online tables you bought into and left before the end (paid once the result is in). */
+export async function settlePendingOnline(): Promise<void> {
+  const pending = Object.keys(store.get().wallet.stakes ?? {});
+  for (const roomId of pending) {
+    try {
+      const row = await myView(roomId);
+      const mine = row?.view.status === 'finished' ? row.view.result?.find((r) => r.seat === row.view.seat) : undefined;
+      if (mine) settleOnline(roomId, mine.place);
+    } catch { /* try again next time */ }
+  }
 }
 
 /** The result screen for an online game, from what the server recorded. */
@@ -52,11 +72,16 @@ export function onlineOutcome(t: OnlineTable): Outcome {
   }
   const change = mine.ratingAfter - mine.ratingBefore;
   const won = mine.place === 1;
+  // Paid once; the result screen can be drawn more than once.
+  if (!settledHere.has(t.roomId)) settledHere.set(t.roomId, settleOnline(t.roomId, mine.place));
+  const chips = settledHere.get(t.roomId) ?? 0;
+  const staked = stakeOfRules(d.game, t.setup.config);
   return {
     headline: won ? 'You won!' : `You finished ${ordinal(mine.place)}`,
     lines: [
       `Online rating ${mine.ratingBefore} → ${mine.ratingAfter} (${change >= 0 ? '+' : ''}${change})`,
       `+${mine.coins} coins · +${mine.xp} XP (added to your wallet)`,
+      ...(staked ? [chips > 0 ? `+${fmtChips(chips)} chips to your bank` : `Buy-in of ${fmtChips(staked)} chips lost`] : []),
       'Recorded in the online club: rankings, head-to-heads and news.',
     ],
     tone: won ? 'good' : 'info',
