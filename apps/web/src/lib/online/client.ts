@@ -26,11 +26,18 @@ export const online = {
   subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
 };
 
+/** Every request gives up after this long, so a dropped connection never leaves a table frozen. */
+const REQUEST_TIMEOUT_MS = 15000;
+
 async function call(path: string, init: RequestInit = {}): Promise<Response> {
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const t = ctl ? setTimeout(() => ctl.abort(), REQUEST_TIMEOUT_MS) : null;
   try {
-    return await fetch(`${SUPABASE_URL}${path}`, { ...init, headers: { apikey: SUPABASE_PUBLISHABLE_KEY, ...(init.headers ?? {}) } });
+    return await fetch(`${SUPABASE_URL}${path}`, { ...init, signal: ctl?.signal, headers: { apikey: SUPABASE_PUBLISHABLE_KEY, ...(init.headers ?? {}) } });
   } catch {
     throw new OnlineError("Can't reach the club server. Check your connection and try again.");
+  } finally {
+    if (t) clearTimeout(t);
   }
 }
 

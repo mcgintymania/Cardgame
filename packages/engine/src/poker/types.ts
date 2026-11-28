@@ -58,7 +58,7 @@ export interface HandResult {
   board: Card[];
   pots: PotResult[];
   /** Hole cards turned over at showdown. Empty when everyone else folded. */
-  revealed: Array<{ seat: SeatIndex; cards: Card[]; description: string }>;
+  revealed: Array<{ seat: SeatIndex; cards: Card[]; description: string; /** shown by choice after the hand */ chose?: boolean }>;
   payouts: Record<number, number>;
   uncontested: boolean;
 }
@@ -95,7 +95,9 @@ export type PokerAction =
   | { type: 'allIn' }
   /** Five-Card Draw: exchange these cards (empty = stand pat). */
   | { type: 'draw'; discard: string[] }
-  | { type: 'nextHand' };
+  | { type: 'nextHand' }
+  /** After a hand (folded, or won without a showdown): turn your cards over for the table to see. */
+  | { type: 'show' };
 
 export type PokerEvent =
   | { type: 'handStarted'; hand: number; button: SeatIndex; sbSeat: SeatIndex; bbSeat: SeatIndex; smallBlind: number; bigBlind: number }
@@ -109,7 +111,8 @@ export type PokerEvent =
   | { type: 'busted'; seat: SeatIndex; place: number }
   | { type: 'drew'; seat: SeatIndex; count: number }
   | { type: 'matchOver'; winner: SeatIndex }
-  | { type: 'turn'; seat: SeatIndex };
+  | { type: 'turn'; seat: SeatIndex }
+  | { type: 'shown'; seat: SeatIndex; cards: Card[]; description: string; folded: boolean };
 
 export interface PokerPlayerPublic {
   seat: SeatIndex;

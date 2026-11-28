@@ -1,3 +1,4 @@
+import type { Stake } from '../../lib/bank.ts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { awardFeats, blackjackTracker } from '../../lib/feats.ts';
 import type { FinishReport } from '../../app/App.tsx';
@@ -23,6 +24,8 @@ import { blackjackAI, blackjackThinkMs } from '../../../../../packages/engine/sr
 import type { BJAction, BJEvent, BJHand, BJOutcome, BlackjackConfig, BlackjackView } from '../../../../../packages/engine/src/blackjack/types.ts';
 
 export interface BlackjackMatchSetup {
+  /** Chips paid from the bank to sit down (none for title matches and Cups). */
+  stake?: Stake;
   /** Online: the RemoteSession for this table (replaces the local AI session). */
   remote?: unknown;
   /** Online: this table's room. */
@@ -342,7 +345,7 @@ export function BlackjackTable({ setup, onExit, onRematch, onFinished }: {
           </table>
         </div>
       </Sheet>
-      <LeaveSheet open={sheet === 'leave'} onClose={() => setSheet(null)} isEvent={isEvent} finished={!!outcome} onLeave={onExit} />
+      <LeaveSheet open={sheet === 'leave'} onClose={() => setSheet(null)} isEvent={isEvent} finished={!!outcome} onLeave={onExit} buyIn={setup.remote ? undefined : setup.stake?.amount} />
       <MatchOverSheet
         open={sheet === 'final'}
         winnerLook={avatars[view.placements?.[0] ?? 0]}

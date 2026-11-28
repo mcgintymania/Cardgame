@@ -264,3 +264,44 @@ describe('privacy', () => {
     expect(v.hole.length).toBe(2);
   });
 });
+
+describe('showing your cards after the hand', () => {
+  const foldAround = () => {
+    let s = pokerSetup(undefined, seats(3), seededRng(11)).state;
+    // Everyone folds to the last player: no showdown.
+    while (s.street !== 'handOver') s = act(s, pokerView(s, s.current).legal.some((a) => a.type === 'fold') ? { type: 'fold' } : { type: 'check' });
+    return s;
+  };
+  test('a folder and an uncontested winner may both show; others then see the cards', () => {
+    let s = foldAround();
+    expect(s.lastHand!.uncontested).toBe(true);
+    const folder = s.players.find((p) => p.folded)!.seat;
+    const winner = s.players.find((p) => !p.folded && !p.busted)!.seat;
+    expect(pokerView(s, folder).legal).toContainEqual({ type: 'show' });
+    const before = s.players[folder].hole.map((c) => c.id);
+    const r = pokerApply(s, folder, { type: 'show' }, rng);
+    s = r.state;
+    expect(r.events[0]).toMatchObject({ type: 'shown', seat: folder, folded: true });
+    // Everyone else now sees them; it's still between hands.
+    const other = (folder + 1) % 3;
+    expect(pokerView(s, other).players[folder].shown!.map((c) => c.id)).toEqual(before);
+    expect(s.street).toBe('handOver');
+    // Once shown, you can't show again; the winner still can.
+    expect(pokerView(s, folder).legal).not.toContainEqual({ type: 'show' });
+    expect(() => pokerApply(s, folder, { type: 'show' }, rng)).toThrow();
+    s = pokerApply(s, winner, { type: 'show' }, rng).state;
+    expect(s.lastHand!.revealed.filter((x) => x.chose).length).toBe(2);
+    expect(s.history[s.history.length - 1].revealed.length).toBe(2);
+    // The next hand starts clean: nobody's cards are face up.
+    s = act(s, { type: 'nextHand' }, 0);
+    expect(pokerView(s, other).players.every((p) => p.shown === null)).toBe(true);
+  });
+  test("you can't show during a hand, and nobody sees unshown cards", () => {
+    const s = pokerSetup(undefined, seats(3), seededRng(12)).state;
+    expect(pokerView(s, s.current).legal).not.toContainEqual({ type: 'show' });
+    expect(() => pokerApply(s, s.current, { type: 'show' }, rng)).toThrow();
+    const done = foldAround();
+    const seat = done.players.find((p) => p.folded)!.seat;
+    expect(pokerView(done, (seat + 1) % 3).players[seat].shown).toBeNull();
+  });
+});

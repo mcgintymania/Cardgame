@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { STAKES, blackjackConfigFor, chipsOf, fmtChips } from '../../lib/bank.ts';
+import { BankLine, StakePicker } from '../tables/Bank.tsx';
 import type { Nav } from '../../app/App.tsx';
 import { store, useStore } from '../../lib/store.ts';
 import { Button, Segmented, Tag, Toggle } from '../../design/ui.tsx';
@@ -14,6 +16,8 @@ export function BlackjackSetup({ nav }: { nav: Nav }) {
   const [picked, setPicked] = useState<string[]>(() => pickOpponents(saved.club, 'blackjack', 3, cryptoRng()));
   const [member, setMember] = useState<string | null>(null);
   const [showRules, setShowRules] = useState(false);
+  const [stake, setStake] = useState<number>(() => [...STAKES].reverse().find((s) => s <= Math.min(1000, chipsOf(saved.wallet))) ?? STAKES[0]);
+  const afford = chipsOf(saved.wallet) >= stake;
   const isDefault = JSON.stringify(rules) === JSON.stringify(defaultBlackjackConfig());
   const update = (patch: Partial<BlackjackConfig>) => {
     const r = normalizeBlackjackConfig({ ...rules, ...patch });
@@ -30,7 +34,7 @@ export function BlackjackSetup({ nav }: { nav: Nav }) {
       <header className="page-head">
         <p className="eyebrow">Club table · tournament</p>
         <h1 className="display h-lg">Blackjack</h1>
-        <p className="lede">Everyone at the table plays the dealer. You all start with {rules.startingChips.toLocaleString('en-GB')} chips, and after {rules.rounds} hands the biggest stack wins. Play it safe or bet big to catch the leader.</p>
+        <p className="lede">Everyone at the table plays the dealer. Everyone buys in for the same stake, and after {rules.rounds} hands the biggest stacks share the prize pool. Play it safe or bet big to catch the leader.</p>
       </header>
 
       <section className="block">
@@ -38,6 +42,13 @@ export function BlackjackSetup({ nav }: { nav: Nav }) {
         <SeatPicker game="blackjack" count={count} min={1} max={4} ids={picked} onCount={changeCount}
           onShuffle={() => setPicked(pickOpponents(saved.club, 'blackjack', count, cryptoRng()))} onTap={setMember} />
         <TitleStrip game="blackjack" onClick={() => nav.go('club')} />
+      </section>
+
+      <section className="block">
+        <div className="panel">
+          <StakePicker value={stake} onChange={setStake} players={count + 1} cash={false} />
+          <BankLine />
+        </div>
       </section>
 
       <section className="block">
@@ -66,8 +77,8 @@ export function BlackjackSetup({ nav }: { nav: Nav }) {
 
       <MemberSheet id={member} onClose={() => setMember(null)} myName={saved.profile?.name ?? 'You'} />
       <div className="start-bar">
-        <span className="muted small"><Tag>Table chips</Tag> Just for this game. Coins and XP are paid at the end</span>
-        <Button size="lg" onClick={() => nav.startBlackjack({ config: rules, opponents: picked, kind: 'casual' })}>Take a seat</Button>
+        <span className="muted small"><Tag>Buy-in {fmtChips(stake)}</Tag> From your chip bank. Coins and XP are paid at the end too</span>
+        <Button size="lg" disabled={!afford} onClick={() => nav.startBlackjack({ config: { ...rules, ...blackjackConfigFor(stake) }, opponents: picked, kind: 'casual', stake: { amount: stake, cash: false } })}>Take a seat</Button>
       </div>
     </div>
   );

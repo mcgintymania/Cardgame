@@ -199,7 +199,10 @@ async function act(store: Store, me: string, roomId: string, action: unknown, no
       played = nextHand(game, data.engine, data.meta, cryptoRng());
     } else {
       const acting: number[] = ONLINE[game].module.actingSeats(data.engine);
-      if (!acting.includes(seat)) {
+      if ((action as { type?: string })?.type === 'show') {
+        // Turning your cards over after a hand: allowed whenever the rules say you can.
+        played = playAction(game, data.engine, data.meta, seat, action, cryptoRng());
+      } else if (!acting.includes(seat)) {
         // Between hands the table may send "next round" as a normal move: treat it as such.
         if (betweenHands(game, data.engine)) { played = nextHand(game, data.engine, data.meta, cryptoRng()); }
         else throw new Refusal(409, "It isn't your turn.");

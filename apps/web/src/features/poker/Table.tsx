@@ -1,4 +1,6 @@
 import { onlineTableNow } from '../../lib/online/tables.ts';
+import { cardLabel } from '../../../../../packages/engine/src/core/cards.ts';
+import type { Stake } from '../../lib/bank.ts';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { awardFeats, pokerTracker } from '../../lib/feats.ts';
 import { prefersReducedMotion, store, useStore } from '../../lib/store.ts';
@@ -30,6 +32,8 @@ import { describePartial } from '../../../../../packages/engine/src/poker/evalua
 import type { PokerAction, PokerConfig, PokerEvent, PokerView } from '../../../../../packages/engine/src/poker/types.ts';
 
 export interface PokerMatchSetup {
+  /** Chips paid from the bank to sit down (none for title matches and Cups). */
+  stake?: Stake;
   /** Online: the RemoteSession for this table (replaces the local AI session). */
   remote?: unknown;
   /** Online: this table's room. */
@@ -160,7 +164,7 @@ function PSeat({ p, view, angle, avatar, setRef, winner, emote, dealer, prop }: 
 }
 
 export function PokerTable({ setup, onExit, onRematch, onFinished }: {
-  setup: PokerMatchSetup; onExit: (forfeit: boolean) => void; onRematch: () => void; onFinished: (r: FinishReport) => Outcome;
+  setup: PokerMatchSetup; onExit: (forfeit: boolean, cashOut?: number) => void; onRematch: () => void; onFinished: (r: FinishReport) => Outcome;
 }) {
   const isEvent = setup.kind !== 'casual';
   const draw = setup.config.variant === 'draw';
@@ -261,6 +265,13 @@ export function PokerTable({ setup, onExit, onRematch, onFinished }: {
         case 'turn':
           if (e.seat === 0) sfx.turn();
           break;
+        case 'shown': {
+          const what = `${e.cards.map(cardLabel).join(' ')}${e.description ? ` · ${e.description}` : ''}`;
+          sfx.card();
+          note(`${e.seat === 0 ? 'You show' : `${nameOf(e.seat)} shows`} ${what}${e.folded ? ' (folded)' : ''}`, 'info');
+          if (e.seat !== 0) toast(`${nameOf(e.seat)} shows ${e.cards.map(cardLabel).join(' ')}`, 'info');
+          break;
+        }
         default: break;
       }
     }
@@ -340,6 +351,7 @@ export function PokerTable({ setup, onExit, onRematch, onFinished }: {
   };
 
   const me = view.players[0];
+  const cashTable = !!setup.stake?.cash && !setup.remote;
   const o = view.options;
   const opponents = view.players.slice(1);
   const lastHand = view.lastHand;
@@ -475,7 +487,7 @@ export function PokerTable({ setup, onExit, onRematch, onFinished }: {
             </span>
           </div>
           {!draw && (
-          <div className={`my-hole ${me.folded ? 'is-folded' : ''}`} key={`h${view.handNumber}`}>
+          <div className={`my-hole ${me.folded && !me.shown ? 'is-folded' : ''}`} key={`h${view.handNumber}`}>
             {view.hole.map((c, i) => <span key={c.id} className="hole-card" style={{ '--i': i }}><CardFace card={c} className={winningIds.has(c.id) ? 'is-win-card' : ''} /></span>)}
           </div>
           )}
@@ -526,12 +538,15 @@ export function PokerTable({ setup, onExit, onRematch, onFinished }: {
           {!o && view.street === 'handOver' && !meOut && (
             <Button variant={settings.handPause === 'tap' ? 'brass' : 'ghost'} onClick={() => session.act({ type: 'nextHand' }).catch(() => {})}>Next hand</Button>
           )}
+          {view.street === 'handOver' && view.legal.some((a) => a.type === 'show') && (
+            <Button variant="ghost" onClick={() => session.act({ type: 'show' }).catch(() => {})}>{me.folded ? 'Show what I folded' : 'Show my cards'}</Button>
+          )}
           {meOut && watching && view.street !== 'matchOver' && (
             <Button variant="ghost" size="sm" onClick={() => { fast.current = !fast.current; toast(fast.current ? 'Fast-forwarding' : 'Normal speed'); }}>Fast-forward</Button>
           )}
         </div>
         {draw && view.hole.length > 0 && (
-          <div className={`hand draw-hand ${me.folded ? 'is-folded' : ''}`} style={{ '--n': view.hole.length }} key={`d${view.handNumber}`}>
+          <div className={`hand draw-hand ${me.folded && !me.shown ? 'is-folded' : ''}`} style={{ '--n': view.hole.length }} key={`d${view.handNumber}`}>
             {view.hole.map((c, i) => (
               <button key={c.id} className={`hand-card ${myDraw ? 'is-playable' : ''} ${picked.includes(c.id) ? 'is-selected is-throw' : ''}`} style={{ '--i': i }}
                 onClick={() => togglePick(c.id)} aria-pressed={myDraw ? picked.includes(c.id) : undefined}
@@ -556,9 +571,13 @@ export function PokerTable({ setup, onExit, onRematch, onFinished }: {
       {chipsFly.map((f) => <ChipFlier key={f.id} f={f} reduced={reduced} done={(id) => setChipsFly((fs: ChipFly[]) => fs.filter((x) => x.id !== id))} />)}
 
       <Sheet open={sheet === 'leave'} onClose={() => setSheet(null)} title="Leave the table?">
-        <p className="muted">{isEvent && !outcome && !meOut ? 'This is a club event: leaving now counts as finishing last.' : "Table chips are only for this game. If you leave now it won't count: no coins, XP or ranking."}</p>
+        <p className="muted">{isEvent && !outcome && !meOut ? 'This is a club event: leaving now counts as finishing last.'
+          : outcome || meOut ? 'Head back to the club.'
+          : cashTable ? `Stand up and your ${fmt(me.stack)} chips go back to your bank${me.bet > 0 || view.street !== 'handOver' ? ' (anything already in this pot stays in it)' : ''}. The game won't count for coins, XP or ranking.`
+          : setup.stake ? `Leave now and you lose your ${fmt(setup.stake.amount)}-chip buy-in, and the game won't count for coins, XP or ranking.`
+          : "If you leave now it won't count: no coins, XP or ranking."}</p>
         <div className="btn-row">
-          <Button variant="danger" onClick={() => { if (meOut && !clubRecorded.current) seeResult(); onExit(isEvent && !meOut && !outcome); }}>Leave table</Button>
+          <Button variant="danger" onClick={() => { if (meOut && !clubRecorded.current) seeResult(); onExit(isEvent && !meOut && !outcome, cashTable && !outcome && !meOut ? me.stack : undefined); }}>{cashTable && !outcome && !meOut ? `Stand up with ${fmt(me.stack)}` : 'Leave table'}</Button>
           <Button variant="ghost" onClick={() => setSheet(null)}>Keep playing</Button>
         </div>
       </Sheet>

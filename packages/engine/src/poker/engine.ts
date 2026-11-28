@@ -315,9 +315,17 @@ export function pokerOptions(s: PokerState, seat: SeatIndex): PokerOptions | nul
   return { toCall, canCheck: toCall === 0, canRaise, minRaiseTo, maxRaiseTo, isBet: s.currentBet === 0 };
 }
 
+/** After the hand, a player who was dealt in and whose cards weren't turned over may show them. */
+function canShow(s: PokerState, seat: SeatIndex): boolean {
+  const p = s.players[seat];
+  if (!p || !s.lastHand || p.hole.length === 0) return false;
+  if (s.street !== 'handOver' && s.street !== 'matchOver') return false;
+  return !s.lastHand.revealed.some((r) => r.seat === seat);
+}
+
 export function pokerLegalActions(s: PokerState, seat: SeatIndex): PokerAction[] {
-  if (s.street === 'matchOver') return [];
-  if (s.street === 'handOver') return [{ type: 'nextHand' }];
+  if (s.street === 'matchOver') return canShow(s, seat) ? [{ type: 'show' }] : [];
+  if (s.street === 'handOver') return canShow(s, seat) ? [{ type: 'nextHand' }, { type: 'show' }] : [{ type: 'nextHand' }];
   if (s.street === 'draw') return s.current === seat ? [{ type: 'draw', discard: [] }] : [];
   const o = pokerOptions(s, seat);
   if (!o) return [];
@@ -358,6 +366,20 @@ export function pokerSetup(cfgIn: Partial<PokerConfig> | undefined, seats: SeatI
 export function pokerApply(state: PokerState, seat: SeatIndex, action: PokerAction, rng: Rng): Result {
   const s: PokerState = structuredClone(state);
   const events: PokerEvent[] = [];
+  if (action.type === 'show') {
+    if (!canShow(s, seat)) throw new IllegalActionError('There are no cards to show.');
+    const p = s.players[seat];
+    const cards = p.hole.slice();
+    const all = [...cards, ...s.board];
+    const description = all.length >= 5 ? describeHand(evaluate(all)) : '';
+    const entry = { seat, cards, description, chose: true };
+    const hand = s.lastHand!;
+    hand.revealed.push(entry);
+    const inHistory = s.history[s.history.length - 1];
+    if (inHistory && inHistory !== hand && inHistory.hand === hand.hand) inHistory.revealed.push({ ...entry, cards: cards.slice() });
+    events.push({ type: 'shown', seat, cards, description, folded: p.folded });
+    return { state: s, events };
+  }
   if (s.street === 'matchOver') throw new IllegalActionError('The match is over.');
   if (action.type === 'nextHand') {
     if (s.street !== 'handOver') throw new IllegalActionError('The hand is still being played.');

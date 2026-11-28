@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { onlineOutcome, openOnlineTable, type OnlineTable } from '../features/online/launch.ts';
 import { leaveTable, rematchTable } from '../lib/online/tables.ts';
 import { RematchBanner } from '../features/online/Rematch.tsx';
+import { StakeGate } from '../features/tables/Bank.tsx';
+import { fmtChips, payOut, prizeFor, type Stake } from '../lib/bank.ts';
+const GAME_LABEL: Partial<Record<GameId, string>> = { poker: "Hold'em", draw: 'Five-Card Draw', blackjack: 'Blackjack' };
 import { CodesPage, Welcome, playingOnDevice, useLookSync } from '../features/online/Welcome.tsx';
 import { useSession } from '../lib/online/useOnline.ts';
 import { lastUsername } from '../lib/online/client.ts';
@@ -207,7 +210,7 @@ export function App() {
     },
   };
 
-  const finishFor = (game: GameId, setup: { opponents: string[]; kind: MatchKind; rival?: string }) => (r: FinishReport): Outcome => {
+  const finishFor = (game: GameId, setup: { opponents: string[]; kind: MatchKind; rival?: string; stake?: Stake }) => (r: FinishReport): Outcome => {
     const rng = cryptoRng();
     const club = store.get().club;
     const head = r.remaining.length > 1 ? simulateOrder(club, game, r.remaining, rng) : r.remaining;
@@ -230,7 +233,16 @@ export function App() {
     const unlocked = grantUnlocks(streaked, state);
     store.setWallet(unlocked.wallet);
     const newAch = unlocked.wallet.achievements.filter((k) => !streaked.achievements.includes(k));
-    const lines = [...outcome.lines, `+${paid} coins · +${xpPaid} XP${boosted.length ? ` (${boosted.join(', ')})` : ''}`, ...reward.lines.filter((l) => !l.startsWith('Title') && !l.startsWith('Club Cup'))];
+    // The chip bank: tournament prizes by place; at a cash table the last one standing takes every chip.
+    let bankLine: string[] = [];
+    if (setup.stake) {
+      const n = placements.length;
+      const place = placements.indexOf(ME) + 1;
+      const prize = setup.stake.cash ? (place === 1 ? setup.stake.amount * n : 0) : prizeFor(setup.stake.amount, n, place);
+      payOut(prize, `${GAME_LABEL[game] ?? 'Table'}: ${place === 1 ? 'won' : `finished ${place}`}`);
+      bankLine = [prize > 0 ? `+${fmtChips(prize)} chips to your bank (buy-in ${fmtChips(setup.stake.amount)})` : `Buy-in of ${fmtChips(setup.stake.amount)} chips lost`];
+    }
+    const lines = [...outcome.lines, `+${paid} coins · +${xpPaid} XP${boosted.length ? ` (${boosted.join(', ')})` : ''}`, ...bankLine, ...reward.lines.filter((l) => !l.startsWith('Title') && !l.startsWith('Club Cup'))];
     if (levelUp) {
       const t = tierFor(levelUp);
       lines.push(`Level up! You're level ${levelUp}${t.level === levelUp ? ` and a ${t.name}` : ''}.`);
@@ -284,14 +296,16 @@ export function App() {
   }
 
   if (bjMatch) {
+    const back = () => { setBjMatch(null); go(bjMatch.kind === 'casual' ? 'blackjack' : 'club'); };
     return (
-      <BlackjackTable
-        key={matchKey}
-        setup={bjMatch}
-        onFinished={finishFor('blackjack', bjMatch)}
-        onExit={(f) => { leave('blackjack', bjMatch, f); setBjMatch(null); go(bjMatch.kind === 'casual' ? 'blackjack' : 'club'); }}
-        onRematch={() => setMatchKey((k: number) => k + 1)}
-      />
+      <StakeGate key={matchKey} stake={bjMatch.stake} label="Blackjack" onBack={back}>
+        <BlackjackTable
+          setup={bjMatch}
+          onFinished={finishFor('blackjack', bjMatch)}
+          onExit={(f) => { leave('blackjack', bjMatch, f); back(); }}
+          onRematch={() => setMatchKey((k: number) => k + 1)}
+        />
+      </StakeGate>
     );
   }
 
@@ -328,14 +342,21 @@ export function App() {
 
   if (pokerMatch) {
     const pg: GameId = pokerMatch.config.variant === 'draw' ? 'draw' : 'poker';
+    const back = () => { setPokerMatch(null); go(pokerMatch.kind === 'casual' ? pg : 'club'); };
+    const label = pg === 'draw' ? 'Five-Card Draw' : "Hold'em";
     return (
-      <PokerTable
-        key={matchKey}
-        setup={pokerMatch}
-        onFinished={finishFor(pg, pokerMatch)}
-        onExit={(f) => { leave(pg, pokerMatch, f); setPokerMatch(null); go(pokerMatch.kind === 'casual' ? pg : 'club'); }}
-        onRematch={() => setMatchKey((k: number) => k + 1)}
-      />
+      <StakeGate key={matchKey} stake={pokerMatch.stake} label={label} onBack={back}>
+        <PokerTable
+          setup={pokerMatch}
+          onFinished={finishFor(pg, pokerMatch)}
+          onExit={(f, stack) => {
+            // Standing up from a cash table: your stack goes back to the bank.
+            if (pokerMatch.stake?.cash && stack) payOut(stack, `${label}: stood up from a cash table`);
+            leave(pg, pokerMatch, f); back();
+          }}
+          onRematch={() => setMatchKey((k: number) => k + 1)}
+        />
+      </StakeGate>
     );
   }
 

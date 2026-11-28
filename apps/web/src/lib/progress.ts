@@ -30,12 +30,21 @@ export interface Wallet {
   solo?: Partial<Record<'solitaire' | 'pyramid', { played: number; won: number }>>;
   /** Wins in a row across every game. */
   streak?: { cur: number; best: number };
+  /** The chip bank for poker and blackjack tables (see bank.ts). */
+  chips?: number;
+  chipLog?: LedgerEntry[];
+  /** Day the free top-up was last claimed (YYYY-MM-DD). */
+  chipTopUp?: string | null;
+  /** Online tables bought into and not yet paid out. */
+  stakes?: Record<string, { stake: number; players: number; game: string; paid?: number }>;
 }
 
 export function createWallet(): Wallet {
   return {
     version: 1,
     coins: START_COINS,
+    chips: 10000,
+    chipLog: [],
     xp: 0,
     owned: [...STARTER_IDS],
     table: { felt: 'felt-green', wood: 'wood-walnut', cardback: 'back-oxblood', celebration: 'cel-confetti', prop: 'prop-coffee' },

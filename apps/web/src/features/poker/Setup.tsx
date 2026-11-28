@@ -1,3 +1,5 @@
+import { STAKES, chipsOf, fmtChips, pokerConfigFor } from '../../lib/bank.ts';
+import { BankLine, StakePicker } from '../tables/Bank.tsx';
 import React, { useState } from 'react';
 import type { Nav } from '../../app/App.tsx';
 import { store, useStore } from '../../lib/store.ts';
@@ -8,9 +10,9 @@ import { MemberSheet, SeatPicker, TitleStrip } from '../club/bits.tsx';
 import type { PokerConfig } from '../../../../../packages/engine/src/poker/types.ts';
 
 export const POKER_PRESETS: Record<string, { label: string; blurb: string; config: PokerConfig }> = {
-  casual: { label: 'Casual', blurb: '1,000 chips. Blinds 10/20 and they stay there.', config: { startingStack: 1000, smallBlind: 10, bigBlind: 20, blindsUpEvery: 0 } },
-  tournament: { label: 'Tournament', blurb: '1,000 chips. Blinds go up every 8 hands.', config: { startingStack: 1000, smallBlind: 10, bigBlind: 20, blindsUpEvery: 8 } },
-  turbo: { label: 'Turbo', blurb: '600 chips. Blinds go up every 5 hands.', config: { startingStack: 600, smallBlind: 10, bigBlind: 20, blindsUpEvery: 5 } },
+  casual: { label: 'Cash table', blurb: 'Blinds stay put. Stand up whenever you like and take your stack back to the bank.', config: { startingStack: 1000, smallBlind: 10, bigBlind: 20, blindsUpEvery: 0 } },
+  tournament: { label: 'Tournament', blurb: 'Blinds go up every 8 hands. The prize pool pays the top finishers.', config: { startingStack: 1000, smallBlind: 10, bigBlind: 20, blindsUpEvery: 8 } },
+  turbo: { label: 'Turbo', blurb: 'Blinds go up every 5 hands. Quicker, wilder, same prizes.', config: { startingStack: 1000, smallBlind: 10, bigBlind: 20, blindsUpEvery: 5 } },
 };
 
 export function PokerSetup({ nav, game = 'poker' }: { nav: Nav; game?: 'poker' | 'draw' }) {
@@ -27,9 +29,19 @@ export function PokerSetup({ nav, game = 'poker' }: { nav: Nav; game?: 'poker' |
     setCount(n);
     setPicked((p: string[]) => (n <= p.length ? p.slice(0, n) : [...p, ...pickOpponents(saved.club, game, n - p.length, cryptoRng(), p)]));
   };
+  const [stake, setStake] = useState<number>(() => {
+    const want = saved.pokerTable?.stake ?? 1000;
+    const bank = chipsOf(saved.wallet);
+    return [...STAKES].reverse().find((s) => s <= Math.min(want, bank)) ?? STAKES[0];
+  });
+  const afford = chipsOf(saved.wallet) >= stake;
   const start = () => {
-    if (!draw) store.setPokerTable({ opponents: picked, preset, count });
-    nav.startPoker({ config: { ...POKER_PRESETS[preset].config, variant: draw ? 'draw' : 'holdem' }, opponents: picked, kind: 'casual' });
+    if (!afford) return;
+    if (!draw) store.setPokerTable({ opponents: picked, preset, count, stake });
+    nav.startPoker({
+      config: { ...pokerConfigFor(stake, POKER_PRESETS[preset].config.blindsUpEvery), variant: draw ? 'draw' : 'holdem' },
+      opponents: picked, kind: 'casual', stake: { amount: stake, cash: preset === 'casual' },
+    });
   };
 
   return (
@@ -54,13 +66,15 @@ export function PokerSetup({ nav, game = 'poker' }: { nav: Nav; game?: 'poker' |
           <Segmented id="p-preset" label="Table" hint={POKER_PRESETS[preset].blurb} value={preset}
             options={Object.entries(POKER_PRESETS).map(([value, p]) => ({ value, label: p.label }))}
             onChange={setPreset} />
+          <StakePicker value={stake} onChange={setStake} players={count + 1} cash={preset === 'casual'} />
+          <BankLine />
         </div>
       </section>
 
       <MemberSheet id={member} onClose={() => setMember(null)} myName={saved.profile?.name ?? 'You'} />
       <div className="start-bar">
-        <span className="muted small"><Tag>Table chips</Tag> Just for this game. Coins and XP are paid at the end</span>
-        <Button size="lg" onClick={start}>Take a seat</Button>
+        <span className="muted small"><Tag>Buy-in {fmtChips(stake)}</Tag> From your chip bank. Coins and XP are paid at the end too</span>
+        <Button size="lg" onClick={start} disabled={!afford}>Take a seat</Button>
       </div>
     </div>
   );

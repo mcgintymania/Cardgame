@@ -1,9 +1,9 @@
-// Card Club offline support. The build replaces 2026.11.01-1034.
+// Card Club offline support. The build replaces 2026.11.28-2224.
 // - The game page: fetched fresh when online (so updates arrive on the next open),
 //   the saved copy when offline.
 // - Icons and fonts: kept, so the app opens offline.
 // - The club server (Supabase): never touched here.
-const VERSION = '2026.11.01-1034';
+const VERSION = '2026.11.28-2224';
 const CACHE = `card-club-${VERSION}`;
 const SHELL = ['./', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
